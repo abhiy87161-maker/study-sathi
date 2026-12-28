@@ -1,0 +1,442 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-to-partner study profile, privacy settings, live timer status, and exam preferences. Contains no PII like email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "persona": { "type": "string", "enum": ["abhishek", "amrisha", "member"] },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "partnerCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "partnerUid": { "type": "string", "maxLength": 128 },
+        "partnerName": { "type": "string", "maxLength": 60 },
+        "partnerInviteId": { "type": "string", "maxLength": 128 },
+        "dailyTargetMinutes": { "type": "number" },
+        "studyLanguage": { "type": "string", "enum": ["English", "Hindi"] },
+        "themeAccent": { "type": "string", "enum": ["blue", "pink", "navy"] },
+        "selectedExams": { "type": "array" },
+        "customSubjects": { "type": "array" },
+        "teachingStream": { "type": "string", "enum": ["math_science", "social_studies"] },
+        "optionalLanguages": { "type": "array" },
+        "bankingLanguage": { "type": "string", "enum": ["English", "Hindi"] },
+        "subjectDisplayMode": { "type": "string", "enum": ["English", "Hindi", "Bilingual"] },
+        "shareFinancials": { "type": "boolean" },
+        "sharePrivateNotes": { "type": "boolean" },
+        "shareMockTests": { "type": "boolean" },
+        "shareTodos": { "type": "boolean" },
+        "shareRevisions": { "type": "boolean" },
+        "shareAttendance": { "type": "boolean" },
+        "todayDate": { "type": "string", "maxLength": 16 },
+        "todayStudySeconds": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "liveStatus": { "type": "object" },
+        "notificationPrefs": { "type": "object" },
+        "isOnline": { "type": "boolean" },
+        "lastSeenMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "persona",
+        "partnerCode",
+        "dailyTargetMinutes",
+        "studyLanguage",
+        "themeAccent",
+        "selectedExams",
+        "customSubjects",
+        "shareFinancials",
+        "sharePrivateNotes",
+        "shareMockTests",
+        "shareTodos",
+        "shareRevisions",
+        "shareAttendance",
+        "todayDate",
+        "todayStudySeconds",
+        "streakDays",
+        "liveStatus",
+        "notificationPrefs",
+        "isOnline",
+        "lastSeenMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Strictly owner-only PII and private notes isolated from partner reads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "privateNotes": { "type": "string", "maxLength": 10000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "privateNotes", "createdAt", "updatedAt"]
+    },
+    "PartnerCode": {
+      "title": "PartnerCode",
+      "description": "Lookup index mapping a short invite code to a user profile UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "persona": { "type": "string", "enum": ["abhishek", "amrisha", "member"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerId", "displayName", "persona", "createdAt"]
+    },
+    "PartnerInvite": {
+      "title": "PartnerInvite",
+      "description": "Study partner invitation sent from one user to another requiring explicit approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fromPersona": { "type": "string", "enum": ["abhishek", "amrisha", "member"] },
+        "fromCode": { "type": "string", "maxLength": 16 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "toCode": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "fromName", "fromPersona", "fromCode", "toUid", "toName", "toCode", "status", "createdAt", "updatedAt"]
+    },
+    "TodoItem": {
+      "title": "TodoItem",
+      "description": "Manual daily to-do item with date history and timer integration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "completed": { "type": "boolean" },
+        "timeSpentSeconds": { "type": "number" },
+        "carriedFromDate": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "date", "completed", "timeSpentSeconds", "notes", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Recorded timestamp-accurate study session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subjectKey": { "type": "string", "maxLength": 80 },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "chapterName": { "type": "string", "maxLength": 160 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 200 },
+        "startTimeMs": { "type": "number" },
+        "endTimeMs": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "breakDurationSeconds": { "type": "number" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "subject", "startTimeMs", "endTimeMs", "durationSeconds", "breakDurationSeconds", "date", "createdAt", "updatedAt"]
+    },
+    "MockTest": {
+      "title": "MockTest",
+      "description": "Manually entered mock test score and mistake notebook record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "examName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mockName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "testDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "totalMarks": { "type": "number" },
+        "obtainedMarks": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "correctQuestions": { "type": "number" },
+        "wrongQuestions": { "type": "number" },
+        "skippedQuestions": { "type": "number" },
+        "timeTakenMinutes": { "type": "number" },
+        "accuracyPercent": { "type": "number" },
+        "analysisCompleted": { "type": "boolean" },
+        "weakTopics": { "type": "string", "maxLength": 1000 },
+        "mistakeNotes": { "type": "string", "maxLength": 4000 },
+        "mistakeEntries": { "type": "array" },
+        "subjectBreakdown": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "examName",
+        "mockName",
+        "testDate",
+        "platform",
+        "totalMarks",
+        "obtainedMarks",
+        "totalQuestions",
+        "correctQuestions",
+        "wrongQuestions",
+        "skippedQuestions",
+        "timeTakenMinutes",
+        "accuracyPercent",
+        "analysisCompleted",
+        "weakTopics",
+        "mistakeNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RevisionItem": {
+      "title": "RevisionItem",
+      "description": "Personal revision tracker item with confidence and next revision date.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "revisionDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "revisionNumber": { "type": "number" },
+        "nextRevisionDate": { "type": "string", "maxLength": 10 },
+        "confidence": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "completed": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "subject", "chapter", "topic", "revisionDate", "revisionNumber", "nextRevisionDate", "confidence", "completed", "notes", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily library attendance record with entry/exit times and calculated hours.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Present", "Absent", "Partial"] },
+        "entryTime": { "type": "string", "maxLength": 10 },
+        "exitTime": { "type": "string", "maxLength": 10 },
+        "hours": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "date", "status", "entryTime", "exitTime", "hours", "reason", "createdAt", "updatedAt"]
+    },
+    "LibraryFee": {
+      "title": "LibraryFee",
+      "description": "Monthly library fee tracking record. Private by default unless shareFinancials is true.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "maxLength": 7 },
+        "monthlyFee": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "paymentDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partial"] },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "receiptName": { "type": "string", "maxLength": 200 },
+        "receiptUrl": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "monthKey", "monthlyFee", "amountPaid", "remainingAmount", "dueDate", "paymentDate", "status", "paymentMethod", "receiptName", "receiptUrl", "notes", "createdAt", "updatedAt"]
+    },
+    "PdfFolder": {
+      "title": "PdfFolder",
+      "description": "Custom or subject folder inside the personal PDF library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "isCustom", "createdAt", "updatedAt"]
+    },
+    "PdfFile": {
+      "title": "PdfFile",
+      "description": "Metadata for an uploaded PDF stored in Firebase Storage or IndexedDB offline cache.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "folderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subjectKey": { "type": "string", "maxLength": 80 },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "chapterName": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sizeBytes": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "downloadUrl": { "type": "string", "maxLength": 1200 },
+        "cloudSynced": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "folderName", "title", "fileName", "sizeBytes", "storagePath", "downloadUrl", "cloudSynced", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Private chat message between linked study partners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "pairId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "clientTimeMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "pairId", "senderId", "senderName", "text", "status", "clientTimeMs", "createdAt", "updatedAt"]
+    },
+    "WeeklyChallenge": {
+      "title": "WeeklyChallenge",
+      "description": "Shared optional weekly study challenge between linked study partners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "pairId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetHours": { "type": "number" },
+        "weekStart": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "pairId", "createdBy", "title", "targetHours", "weekStart", "completed", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app notification item for study updates, target completion, revisions, and dues.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["partner", "target", "revision", "fee", "todo", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "type", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "SyllabusChapterProgress": {
+      "title": "SyllabusChapterProgress",
+      "description": "Owner-only chapter syllabus completion, custom topics, study duration, revision date, and notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subjectKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "chapterName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "chapterNameHi": { "type": "string", "maxLength": 160 },
+        "completed": { "type": "boolean" },
+        "completedTopics": { "type": "array" },
+        "customTopics": { "type": "array" },
+        "timeSpentSeconds": { "type": "number" },
+        "nextRevisionDate": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "isCustom": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "subjectKey", "chapterName", "completed", "completedTopics", "customTopics", "timeSpentSeconds", "nextRevisionDate", "notes", "isCustom", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}/syllabusProgress/{chapterKey}": {
+      "schema": { "$ref": "#/entities/SyllabusChapterProgress" },
+      "description": "Chapter-wise syllabus progress, custom chapters/topics, revision dates, and chapter study duration."
+    },
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User study profile, preferences, privacy controls, and live study status."
+    },
+    "/userProfiles/{userId}/todos/{todoId}": {
+      "schema": { "$ref": "#/entities/TodoItem" },
+      "description": "Owner-editable, partner-readable manual daily to-do tasks."
+    },
+    "/userProfiles/{userId}/studySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Owner-editable, partner-readable timestamp-verified study sessions."
+    },
+    "/userProfiles/{userId}/mockTests/{mockId}": {
+      "schema": { "$ref": "#/entities/MockTest" },
+      "description": "Owner-editable, partner-readable manual mock test entries and mistake notebook."
+    },
+    "/userProfiles/{userId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/RevisionItem" },
+      "description": "Owner-editable, partner-readable revision schedule and history."
+    },
+    "/userProfiles/{userId}/attendance/{dateKey}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Owner-editable, partner-readable daily library attendance records."
+    },
+    "/userProfiles/{userId}/libraryFees/{feeId}": {
+      "schema": { "$ref": "#/entities/LibraryFee" },
+      "description": "Library fee records private to owner unless shareFinancials is explicitly true."
+    },
+    "/userProfiles/{userId}/pdfFolders/{folderId}": {
+      "schema": { "$ref": "#/entities/PdfFolder" },
+      "description": "Personal PDF library folders."
+    },
+    "/userProfiles/{userId}/pdfFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/PdfFile" },
+      "description": "Personal PDF file metadata linked to Firebase Storage or offline cache."
+    },
+    "/userProfiles/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Owner-only notification feed."
+    },
+    "/usersPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Strictly owner-only PII (email) and private notes."
+    },
+    "/partnerCodes/{code}": {
+      "schema": { "$ref": "#/entities/PartnerCode" },
+      "description": "Exact-match lookup collection mapping invite codes to user IDs."
+    },
+    "/partnerInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/PartnerInvite" },
+      "description": "Explicit invitation and approval workflow between Abhishek and Amrisha."
+    },
+    "/pairs/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Private chat messages restricted exclusively to the two linked UIDs in pairId."
+    },
+    "/pairs/{pairId}/challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/WeeklyChallenge" },
+      "description": "Shared optional weekly study challenges restricted to the linked pair."
+    }
+  }
+}

@@ -1,0 +1,796 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all (Global Safety Net)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateStr) {
+      return dateStr is string && dateStr.size() == 10 && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonthKey(monthStr) {
+      return monthStr is string && monthStr.size() == 7 && monthStr.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    function isLinkedPartnerOf(targetUid) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/userProfiles/$(targetUid))
+        && get(/databases/$(database)/documents/userProfiles/$(targetUid)).data.partnerUid == request.auth.uid;
+    }
+
+    function canReadSharedFinancials(targetUid) {
+      return isLinkedPartnerOf(targetUid)
+        && get(/databases/$(database)/documents/userProfiles/$(targetUid)).data.shareFinancials == true;
+    }
+
+    function canReadSharedSection(targetUid, flagName) {
+      return isLinkedPartnerOf(targetUid)
+        && get(/databases/$(database)/documents/userProfiles/$(targetUid)).data[flagName] == true;
+    }
+
+    function isValidLiveStatus(status) {
+      return status is map
+        && status.keys().hasAll(['isStudying', 'isPaused', 'isOnBreak', 'subject', 'taskTitle', 'startedAtMs', 'accumulatedSec'])
+        && status.keys().hasOnly(['isStudying', 'isPaused', 'isOnBreak', 'subject', 'taskTitle', 'startedAtMs', 'accumulatedSec', 'activeTaskId'])
+        && status.isStudying is bool
+        && status.isPaused is bool
+        && status.isOnBreak is bool
+        && isStringInRange(status.subject, 0, 80)
+        && isStringInRange(status.taskTitle, 0, 200)
+        && isNumberInRange(status.startedAtMs, 0, 4102444800000)
+        && isNumberInRange(status.accumulatedSec, 0, 864000)
+        && (!('activeTaskId' in status) || isStringInRange(status.activeTaskId, 0, 128));
+    }
+
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['partnerStudying', 'partnerTargetDone', 'dailyReminder', 'pendingTasks', 'revisionReminders', 'feeDueDate', 'weeklyReport'])
+        && prefs.keys().hasOnly(['partnerStudying', 'partnerTargetDone', 'dailyReminder', 'pendingTasks', 'revisionReminders', 'feeDueDate', 'weeklyReport'])
+        && prefs.partnerStudying is bool
+        && prefs.partnerTargetDone is bool
+        && prefs.dailyReminder is bool
+        && prefs.pendingTasks is bool
+        && prefs.revisionReminders is bool
+        && prefs.feeDueDate is bool
+        && prefs.weeklyReport is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'persona', 'partnerCode',
+          'dailyTargetMinutes', 'studyLanguage', 'themeAccent',
+          'selectedExams', 'customSubjects',
+          'shareFinancials', 'sharePrivateNotes', 'shareMockTests',
+          'shareTodos', 'shareRevisions', 'shareAttendance',
+          'todayDate', 'todayStudySeconds', 'streakDays',
+          'liveStatus', 'notificationPrefs', 'isOnline', 'lastSeenMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'persona', 'photoURL', 'partnerCode',
+          'partnerUid', 'partnerName', 'partnerInviteId',
+          'dailyTargetMinutes', 'studyLanguage', 'themeAccent',
+          'selectedExams', 'customSubjects',
+          'teachingStream', 'optionalLanguages', 'bankingLanguage', 'subjectDisplayMode',
+          'shareFinancials', 'sharePrivateNotes', 'shareMockTests',
+          'shareTodos', 'shareRevisions', 'shareAttendance',
+          'todayDate', 'todayStudySeconds', 'streakDays',
+          'liveStatus', 'notificationPrefs', 'isOnline', 'lastSeenMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isStringInRange(data.displayName, 1, 60)
+        && data.persona in ['abhishek', 'amrisha', 'member']
+        && (!('photoURL' in data) || isStringInRange(data.photoURL, 0, 500))
+        && isStringInRange(data.partnerCode, 4, 16)
+        && data.partnerCode.matches('^[A-Z0-9\\-]+$')
+        && (!('partnerUid' in data) || isStringInRange(data.partnerUid, 0, 128))
+        && (!('partnerName' in data) || isStringInRange(data.partnerName, 0, 60))
+        && (!('partnerInviteId' in data) || isStringInRange(data.partnerInviteId, 0, 128))
+        && isNumberInRange(data.dailyTargetMinutes, 30, 1080)
+        && data.studyLanguage in ['English', 'Hindi']
+        && data.themeAccent in ['blue', 'pink', 'navy']
+        && isValidStringList(data.selectedExams, 30, 60)
+        && isValidStringList(data.customSubjects, 40, 80)
+        && (!('teachingStream' in data) || data.teachingStream in ['math_science', 'social_studies'])
+        && (!('optionalLanguages' in data) || isValidStringList(data.optionalLanguages, 5, 20))
+        && (!('bankingLanguage' in data) || data.bankingLanguage in ['English', 'Hindi'])
+        && (!('subjectDisplayMode' in data) || data.subjectDisplayMode in ['English', 'Hindi', 'Bilingual'])
+        && data.shareFinancials is bool
+        && data.sharePrivateNotes is bool
+        && data.shareMockTests is bool
+        && data.shareTodos is bool
+        && data.shareRevisions is bool
+        && data.shareAttendance is bool
+        && isValidDateKey(data.todayDate)
+        && isNumberInRange(data.todayStudySeconds, 0, 86400)
+        && isNumberInRange(data.streakDays, 0, 5000)
+        && isValidLiveStatus(data.liveStatus)
+        && isValidNotificationPrefs(data.notificationPrefs)
+        && data.isOnline is bool
+        && isNumberInRange(data.lastSeenMs, 0, 4102444800000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcceptedPartnerLink(data, userId) {
+      return !('partnerUid' in data)
+        || data.partnerUid == ''
+        || (
+          'partnerInviteId' in data
+          && isValidId(data.partnerInviteId)
+          && exists(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId))
+          && get(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId)).data.status == 'accepted'
+          && (
+            (get(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId)).data.fromUid == userId
+              && get(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId)).data.toUid == data.partnerUid)
+            || (get(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId)).data.toUid == userId
+              && get(/databases/$(database)/documents/partnerInvites/$(data.partnerInviteId)).data.fromUid == data.partnerUid)
+          )
+        );
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'privateNotes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'privateNotes', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isStringInRange(data.email, 0, 200)
+        && isStringInRange(data.privateNotes, 0, 10000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerCode(data, code) {
+      return data.keys().hasAll(['code', 'ownerId', 'displayName', 'persona', 'createdAt'])
+        && data.keys().hasOnly(['code', 'ownerId', 'displayName', 'persona', 'createdAt'])
+        && data.code == code
+        && isStringInRange(data.code, 4, 16)
+        && data.code.matches('^[A-Z0-9\\-]+$')
+        && data.ownerId == request.auth.uid
+        && isStringInRange(data.displayName, 1, 60)
+        && data.persona in ['abhishek', 'amrisha', 'member']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPartnerInvite(data, inviteId) {
+      return data.keys().hasAll(['id', 'fromUid', 'fromName', 'fromPersona', 'fromCode', 'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'fromUid', 'fromName', 'fromPersona', 'fromCode', 'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt'])
+        && data.id == inviteId
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && isStringInRange(data.fromName, 1, 60)
+        && isStringInRange(data.toName, 1, 60)
+        && data.fromPersona in ['abhishek', 'amrisha', 'member']
+        && isStringInRange(data.fromCode, 4, 16)
+        && isStringInRange(data.toCode, 4, 16)
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTodo(data, userId, todoId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'subject', 'date', 'completed', 'timeSpentSeconds', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'subject', 'date', 'completed', 'timeSpentSeconds', 'carriedFromDate', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == todoId
+        && data.ownerId == userId
+        && isStringInRange(data.title, 1, 200)
+        && isStringInRange(data.subject, 0, 80)
+        && isValidDateKey(data.date)
+        && data.completed is bool
+        && isNumberInRange(data.timeSpentSeconds, 0, 864000)
+        && (!('carriedFromDate' in data) || isStringInRange(data.carriedFromDate, 0, 16))
+        && isStringInRange(data.notes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudySession(data, userId, sessionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'subject', 'startTimeMs', 'endTimeMs', 'durationSeconds', 'breakDurationSeconds', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'subject', 'subjectKey', 'chapterId', 'chapterName', 'taskId', 'taskTitle', 'startTimeMs', 'endTimeMs', 'durationSeconds', 'breakDurationSeconds', 'date', 'createdAt', 'updatedAt'])
+        && data.id == sessionId
+        && data.ownerId == userId
+        && isStringInRange(data.subject, 1, 80)
+        && (!('subjectKey' in data) || isStringInRange(data.subjectKey, 0, 80))
+        && (!('chapterId' in data) || isStringInRange(data.chapterId, 0, 128))
+        && (!('chapterName' in data) || isStringInRange(data.chapterName, 0, 160))
+        && (!('taskId' in data) || isStringInRange(data.taskId, 0, 128))
+        && (!('taskTitle' in data) || isStringInRange(data.taskTitle, 0, 200))
+        && isNumberInRange(data.startTimeMs, 1000000000000, 4102444800000)
+        && isNumberInRange(data.endTimeMs, data.startTimeMs, 4102444800000)
+        && isNumberInRange(data.durationSeconds, 1, 86400)
+        && isNumberInRange(data.breakDurationSeconds, 0, 43200)
+        && isValidDateKey(data.date)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMockTest(data, userId, mockId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'examName', 'mockName', 'testDate', 'platform',
+          'totalMarks', 'obtainedMarks', 'totalQuestions', 'correctQuestions',
+          'wrongQuestions', 'skippedQuestions', 'timeTakenMinutes', 'accuracyPercent',
+          'analysisCompleted', 'weakTopics', 'mistakeNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'examName', 'mockName', 'testDate', 'platform',
+          'totalMarks', 'obtainedMarks', 'totalQuestions', 'correctQuestions',
+          'wrongQuestions', 'skippedQuestions', 'timeTakenMinutes', 'accuracyPercent',
+          'analysisCompleted', 'weakTopics', 'mistakeNotes', 'mistakeEntries',
+          'subjectBreakdown', 'createdAt', 'updatedAt'
+        ])
+        && data.id == mockId
+        && data.ownerId == userId
+        && isStringInRange(data.examName, 1, 80)
+        && isStringInRange(data.mockName, 1, 120)
+        && isValidDateKey(data.testDate)
+        && isStringInRange(data.platform, 0, 80)
+        && isNumberInRange(data.totalMarks, 1, 2000)
+        && isNumberInRange(data.obtainedMarks, -500, 2000)
+        && isNumberInRange(data.totalQuestions, 1, 500)
+        && isNumberInRange(data.correctQuestions, 0, 500)
+        && isNumberInRange(data.wrongQuestions, 0, 500)
+        && isNumberInRange(data.skippedQuestions, 0, 500)
+        && isNumberInRange(data.timeTakenMinutes, 0, 600)
+        && isNumberInRange(data.accuracyPercent, 0, 100)
+        && data.analysisCompleted is bool
+        && isStringInRange(data.weakTopics, 0, 1000)
+        && isStringInRange(data.mistakeNotes, 0, 4000)
+        && (!('mistakeEntries' in data) || (data.mistakeEntries is list && data.mistakeEntries.size() <= 50 && (data.mistakeEntries.size() == 0 || data.mistakeEntries[0] is map)))
+        && (!('subjectBreakdown' in data) || (data.subjectBreakdown is list && data.subjectBreakdown.size() <= 20 && (data.subjectBreakdown.size() == 0 || data.subjectBreakdown[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRevision(data, userId, revisionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'subject', 'chapter', 'topic',
+          'revisionDate', 'revisionNumber', 'nextRevisionDate',
+          'confidence', 'completed', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'subject', 'chapter', 'topic',
+          'revisionDate', 'revisionNumber', 'nextRevisionDate',
+          'confidence', 'completed', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id == revisionId
+        && data.ownerId == userId
+        && isStringInRange(data.subject, 1, 80)
+        && isStringInRange(data.chapter, 0, 120)
+        && isStringInRange(data.topic, 1, 160)
+        && isValidDateKey(data.revisionDate)
+        && isNumberInRange(data.revisionNumber, 1, 100)
+        && isStringInRange(data.nextRevisionDate, 0, 10)
+        && data.confidence in ['Low', 'Medium', 'High']
+        && data.completed is bool
+        && isStringInRange(data.notes, 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data, userId, dateKey) {
+      return data.keys().hasAll(['id', 'ownerId', 'date', 'status', 'entryTime', 'exitTime', 'hours', 'reason', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'date', 'status', 'entryTime', 'exitTime', 'hours', 'reason', 'createdAt', 'updatedAt'])
+        && data.id == dateKey
+        && data.date == dateKey
+        && isValidDateKey(dateKey)
+        && data.ownerId == userId
+        && data.status in ['Present', 'Absent', 'Partial']
+        && isStringInRange(data.entryTime, 0, 10)
+        && isStringInRange(data.exitTime, 0, 10)
+        && isNumberInRange(data.hours, 0, 24)
+        && isStringInRange(data.reason, 0, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibraryFee(data, userId, feeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'monthKey', 'monthlyFee', 'amountPaid', 'remainingAmount',
+          'dueDate', 'paymentDate', 'status', 'paymentMethod',
+          'receiptName', 'receiptUrl', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'monthKey', 'monthlyFee', 'amountPaid', 'remainingAmount',
+          'dueDate', 'paymentDate', 'status', 'paymentMethod',
+          'receiptName', 'receiptUrl', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id == feeId
+        && data.ownerId == userId
+        && isValidMonthKey(data.monthKey)
+        && isNumberInRange(data.monthlyFee, 0, 500000)
+        && isNumberInRange(data.amountPaid, 0, 500000)
+        && isNumberInRange(data.remainingAmount, 0, 500000)
+        && isStringInRange(data.dueDate, 0, 10)
+        && isStringInRange(data.paymentDate, 0, 10)
+        && data.status in ['Paid', 'Unpaid', 'Partial']
+        && isStringInRange(data.paymentMethod, 0, 60)
+        && isStringInRange(data.receiptName, 0, 200)
+        && isStringInRange(data.receiptUrl, 0, 1000)
+        && isStringInRange(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPdfFolder(data, userId, folderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'isCustom', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'isCustom', 'createdAt', 'updatedAt'])
+        && data.id == folderId
+        && data.ownerId == userId
+        && isStringInRange(data.name, 1, 80)
+        && data.isCustom is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPdfFile(data, userId, fileId) {
+      return data.keys().hasAll(['id', 'ownerId', 'folderName', 'title', 'fileName', 'sizeBytes', 'storagePath', 'downloadUrl', 'cloudSynced', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'folderName', 'subjectKey', 'chapterId', 'chapterName', 'title', 'fileName', 'sizeBytes', 'storagePath', 'downloadUrl', 'cloudSynced', 'createdAt', 'updatedAt'])
+        && data.id == fileId
+        && data.ownerId == userId
+        && isStringInRange(data.folderName, 1, 80)
+        && (!('subjectKey' in data) || isStringInRange(data.subjectKey, 0, 80))
+        && (!('chapterId' in data) || isStringInRange(data.chapterId, 0, 128))
+        && (!('chapterName' in data) || isStringInRange(data.chapterName, 0, 160))
+        && isStringInRange(data.title, 1, 180)
+        && isStringInRange(data.fileName, 1, 200)
+        && isNumberInRange(data.sizeBytes, 0, 104857600)
+        && isStringInRange(data.storagePath, 0, 500)
+        && isStringInRange(data.downloadUrl, 0, 1200)
+        && data.cloudSynced is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyllabusProgress(data, userId, chapterKey) {
+      return data.keys().hasAll(['id', 'ownerId', 'subjectKey', 'chapterName', 'completed', 'completedTopics', 'customTopics', 'timeSpentSeconds', 'nextRevisionDate', 'notes', 'isCustom', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'subjectKey', 'chapterName', 'chapterNameHi', 'completed', 'completedTopics', 'customTopics', 'timeSpentSeconds', 'nextRevisionDate', 'notes', 'isCustom', 'hidden', 'createdAt', 'updatedAt'])
+        && data.id == chapterKey
+        && data.ownerId == userId
+        && isStringInRange(data.subjectKey, 1, 80)
+        && isStringInRange(data.chapterName, 1, 160)
+        && (!('chapterNameHi' in data) || isStringInRange(data.chapterNameHi, 0, 160))
+        && data.completed is bool
+        && isValidStringList(data.completedTopics, 80, 140)
+        && isValidStringList(data.customTopics, 60, 140)
+        && isNumberInRange(data.timeSpentSeconds, 0, 8640000)
+        && isStringInRange(data.nextRevisionDate, 0, 16)
+        && isStringInRange(data.notes, 0, 2000)
+        && data.isCustom is bool
+        && (!('hidden' in data) || data.hidden is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, userId, notifId) {
+      return data.keys().hasAll(['id', 'ownerId', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'type', 'title', 'body', 'read', 'createdAt', 'updatedAt'])
+        && data.id == notifId
+        && data.ownerId == userId
+        && data.type in ['partner', 'target', 'revision', 'fee', 'todo', 'system']
+        && isStringInRange(data.title, 1, 120)
+        && isStringInRange(data.body, 0, 400)
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isVerifiedPair(pairId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.partnerUid != ''
+        && (
+          pairId == request.auth.uid + '_' + get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.partnerUid
+          || pairId == get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.partnerUid + '_' + request.auth.uid
+        );
+    }
+
+    function isValidChatMessage(data, pairId, messageId) {
+      return data.keys().hasAll(['id', 'pairId', 'senderId', 'senderName', 'text', 'status', 'clientTimeMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pairId', 'senderId', 'senderName', 'text', 'status', 'clientTimeMs', 'createdAt', 'updatedAt'])
+        && data.id == messageId
+        && data.pairId == pairId
+        && isValidId(data.senderId)
+        && isStringInRange(data.senderName, 1, 60)
+        && isStringInRange(data.text, 1, 2000)
+        && data.status in ['sent', 'delivered', 'read']
+        && isNumberInRange(data.clientTimeMs, 1000000000000, 4102444800000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChallenge(data, pairId, challengeId) {
+      return data.keys().hasAll(['id', 'pairId', 'createdBy', 'title', 'targetHours', 'weekStart', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pairId', 'createdBy', 'title', 'targetHours', 'weekStart', 'completed', 'createdAt', 'updatedAt'])
+        && data.id == challengeId
+        && data.pairId == pairId
+        && isValidId(data.createdBy)
+        && isStringInRange(data.title, 1, 120)
+        && isNumberInRange(data.targetHours, 1, 200)
+        && isValidDateKey(data.weekStart)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- User Profiles & Subcollections ----------
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || (resource != null && existing().partnerUid == request.auth.uid));
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().partnerUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (!('partnerUid' in incoming()) || incoming().partnerUid == '')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().partnerCode == existing().partnerCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'persona', 'photoURL', 'dailyTargetMinutes', 'studyLanguage',
+            'themeAccent', 'selectedExams', 'customSubjects',
+            'teachingStream', 'optionalLanguages', 'bankingLanguage', 'subjectDisplayMode',
+            'shareFinancials', 'sharePrivateNotes', 'shareMockTests',
+            'shareTodos', 'shareRevisions', 'shareAttendance',
+            'notificationPrefs', 'updatedAt'
+          ]))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'liveStatus', 'todayDate', 'todayStudySeconds', 'streakDays',
+            'isOnline', 'lastSeenMs', 'updatedAt'
+          ]))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'partnerUid', 'partnerName', 'partnerInviteId', 'updatedAt'
+          ]) && isValidAcceptedPartnerLink(incoming(), userId))
+        );
+
+      allow delete: if false;
+
+      match /todos/{todoId} {
+        allow get: if isValidId(userId) && isValidId(todoId) && (isOwner(userId) || canReadSharedSection(userId, 'shareTodos'));
+        allow list: if isOwner(userId) || canReadSharedSection(userId, 'shareTodos');
+        allow create: if isVerified() && isValidId(userId) && isValidId(todoId) && isOwner(userId)
+          && isValidTodo(incoming(), userId, todoId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(todoId) && isOwner(userId)
+          && isValidTodo(incoming(), userId, todoId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subject', 'date', 'completed', 'timeSpentSeconds', 'carriedFromDate', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(todoId) && isOwner(userId);
+      }
+
+      match /studySessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isLinkedPartnerOf(userId));
+        allow list: if isOwner(userId) || isLinkedPartnerOf(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(sessionId) && isOwner(userId)
+          && isValidStudySession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(sessionId) && isOwner(userId)
+          && isValidStudySession(incoming(), userId, sessionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'taskId', 'taskTitle', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /mockTests/{mockId} {
+        allow get: if isValidId(userId) && isValidId(mockId) && (isOwner(userId) || canReadSharedSection(userId, 'shareMockTests'));
+        allow list: if isOwner(userId) || canReadSharedSection(userId, 'shareMockTests');
+        allow create: if isVerified() && isValidId(userId) && isValidId(mockId) && isOwner(userId)
+          && isValidMockTest(incoming(), userId, mockId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(mockId) && isOwner(userId)
+          && isValidMockTest(incoming(), userId, mockId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'examName', 'mockName', 'testDate', 'platform',
+            'totalMarks', 'obtainedMarks', 'totalQuestions', 'correctQuestions',
+            'wrongQuestions', 'skippedQuestions', 'timeTakenMinutes', 'accuracyPercent',
+            'analysisCompleted', 'weakTopics', 'mistakeNotes', 'mistakeEntries',
+            'subjectBreakdown', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(mockId) && isOwner(userId);
+      }
+
+      match /revisions/{revisionId} {
+        allow get: if isValidId(userId) && isValidId(revisionId) && (isOwner(userId) || canReadSharedSection(userId, 'shareRevisions'));
+        allow list: if isOwner(userId) || canReadSharedSection(userId, 'shareRevisions');
+        allow create: if isVerified() && isValidId(userId) && isValidId(revisionId) && isOwner(userId)
+          && isValidRevision(incoming(), userId, revisionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(revisionId) && isOwner(userId)
+          && isValidRevision(incoming(), userId, revisionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'subject', 'chapter', 'topic', 'revisionDate', 'revisionNumber',
+            'nextRevisionDate', 'confidence', 'completed', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(revisionId) && isOwner(userId);
+      }
+
+      match /attendance/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && (isOwner(userId) || canReadSharedSection(userId, 'shareAttendance'));
+        allow list: if isOwner(userId) || canReadSharedSection(userId, 'shareAttendance');
+        allow create: if isVerified() && isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId)
+          && isValidAttendance(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId)
+          && isValidAttendance(incoming(), userId, dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'entryTime', 'exitTime', 'hours', 'reason', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId);
+      }
+
+      match /libraryFees/{feeId} {
+        allow get: if isValidId(userId) && isValidId(feeId) && (isOwner(userId) || canReadSharedFinancials(userId));
+        allow list: if isOwner(userId) || canReadSharedFinancials(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(feeId) && isOwner(userId)
+          && isValidLibraryFee(incoming(), userId, feeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(feeId) && isOwner(userId)
+          && isValidLibraryFee(incoming(), userId, feeId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'monthlyFee', 'amountPaid', 'remainingAmount',
+            'dueDate', 'paymentDate', 'status', 'paymentMethod',
+            'receiptName', 'receiptUrl', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(feeId) && isOwner(userId);
+      }
+
+      match /pdfFolders/{folderId} {
+        allow get: if isValidId(userId) && isValidId(folderId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(folderId) && isOwner(userId)
+          && isValidPdfFolder(incoming(), userId, folderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(folderId) && isOwner(userId)
+          && isValidPdfFolder(incoming(), userId, folderId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(folderId) && isOwner(userId);
+      }
+
+      match /pdfFiles/{fileId} {
+        allow get: if isValidId(userId) && isValidId(fileId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(fileId) && isOwner(userId)
+          && isValidPdfFile(incoming(), userId, fileId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(fileId) && isOwner(userId)
+          && isValidPdfFile(incoming(), userId, fileId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folderName', 'subjectKey', 'chapterId', 'chapterName', 'downloadUrl', 'storagePath', 'cloudSynced', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(fileId) && isOwner(userId);
+      }
+
+      match /syllabusProgress/{chapterKey} {
+        allow get: if isValidId(userId) && isValidId(chapterKey) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(chapterKey) && isOwner(userId)
+          && isValidSyllabusProgress(incoming(), userId, chapterKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(chapterKey) && isOwner(userId)
+          && isValidSyllabusProgress(incoming(), userId, chapterKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chapterName', 'chapterNameHi', 'completed', 'completedTopics', 'customTopics',
+            'timeSpentSeconds', 'nextRevisionDate', 'notes', 'hidden', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(chapterKey) && isOwner(userId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(notifId)
+          && (isOwner(userId) || (isLinkedPartnerOf(userId) && incoming().type == 'partner'))
+          && isValidNotification(incoming(), userId, notifId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(notifId) && isOwner(userId)
+          && isValidNotification(incoming(), userId, notifId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(notifId) && isOwner(userId);
+      }
+    }
+
+    // ---------- Strictly Isolated PII & Private Notes ----------
+    match /usersPrivate/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'privateNotes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Partner Invite Code Lookup ----------
+    match /partnerCodes/{code} {
+      allow get: if isSignedIn() && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Z0-9\\-]+$');
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidPartnerCode(incoming(), code)
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && isValidPartnerCode(incoming(), code)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'persona']);
+      allow delete: if isVerified() && resource != null && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- Partner Invitations ----------
+    match /partnerInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn()
+        && resource != null
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidPartnerInvite(incoming(), inviteId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(inviteId)
+        && isValidPartnerInvite(incoming(), inviteId)
+        && existing().status == 'pending'
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (request.auth.uid == existing().toUid && incoming().status in ['accepted', 'declined'])
+          || (request.auth.uid == existing().fromUid && incoming().status == 'cancelled')
+        );
+      allow delete: if false;
+    }
+
+    // ---------- Shared Pair Data (Chat & Weekly Challenges) ----------
+    match /pairs/{pairId}/messages/{messageId} {
+      allow get: if isValidId(messageId) && isVerifiedPair(pairId);
+      allow list: if isVerifiedPair(pairId);
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && isVerifiedPair(pairId)
+        && isValidChatMessage(incoming(), pairId, messageId)
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'sent'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(messageId)
+        && isVerifiedPair(pairId)
+        && isValidChatMessage(incoming(), pairId, messageId)
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && request.auth.uid != existing().senderId
+        && incoming().status in ['delivered', 'read']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /pairs/{pairId}/challenges/{challengeId} {
+      allow get: if isValidId(challengeId) && isVerifiedPair(pairId);
+      allow list: if isVerifiedPair(pairId);
+      allow create: if isVerified()
+        && isValidId(challengeId)
+        && isVerifiedPair(pairId)
+        && isValidChallenge(incoming(), pairId, challengeId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(challengeId)
+        && isVerifiedPair(pairId)
+        && isValidChallenge(incoming(), pairId, challengeId)
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetHours', 'completed', 'updatedAt']);
+      allow delete: if isVerified()
+        && isValidId(challengeId)
+        && isVerifiedPair(pairId)
+        && existing().createdBy == request.auth.uid;
+    }
+  }
+}

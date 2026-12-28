@@ -1,0 +1,6 @@
+{
+  "name": "Study Sathi",
+  "description": "Together We Study, Together We Grow — Private two-person study management and productivity app for Abhishek and Amrisha with real-time cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
